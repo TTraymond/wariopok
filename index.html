@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PokerWare - Ultimate Procedural Trainer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: white; overflow: hidden; touch-action: manipulation; }
+        .shake { animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake { 10%, 90% { transform: translate3d(-2px, 0, 0); } 20%, 80% { transform: translate3d(4px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-8px, 0, 0); } 40%, 60% { transform: translate3d(8px, 0, 0); } }
+        .flash-green { animation: flashG 0.3s; }
+        @keyframes flashG { 0% { background-color: #22c55e; } 100% { background-color: transparent; } }
+        .flash-red { animation: flashR 0.3s; }
+        @keyframes flashR { 0% { background-color: #ef4444; } 100% { background-color: transparent; } }
+        
+        .card { background: white; color: black; border-radius: 0.5rem; display: flex; align-items: center; justify-content: center; font-weight: bold; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .spade, .club { color: #1e293b; }
+        .heart, .diamond { color: #dc2626; }
+        
+        #timer-bar { transition: width 0.1s linear; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col justify-between relative" style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom));">
+
+    <div id="flash-overlay" class="absolute inset-0 z-0 pointer-events-none"></div>
+
+    <header class="flex justify-between items-center p-3 md:p-4 bg-slate-900 border-b border-slate-700 z-10 shrink-0">
+        <div>
+            <p class="text-xs text-slate-400 uppercase tracking-widest font-bold">Score</p>
+            <p id="score-display" class="text-3xl font-black text-amber-400">0</p>
+        </div>
+        <div class="text-center">
+            <p class="text-xs text-slate-400 uppercase tracking-widest font-bold">Progression</p>
+            <p id="mode-display" class="text-sm md:text-lg font-black text-emerald-400">PROCEDURAL</p>
+        </div>
+        <div class="text-right">
+            <p class="text-xs text-slate-400 uppercase tracking-widest font-bold mb-1">Vies</p>
+            <div id="lives-display" class="text-2xl flex gap-1 justify-end">
+                <span>❤️</span><span>❤️</span><span>❤️</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="w-full h-3 md:h-4 bg-slate-800 shrink-0 relative z-10 border-b border-slate-700">
+        <div id="timer-bar" class="h-full bg-emerald-500 w-full shadow-[0_0_10px_rgba(16,185,129,0.8)]"></div>
+    </div>
+
+    <main class="flex-1 flex flex-col items-center justify-center p-4 relative z-10 w-full max-w-lg mx-auto">
+        <h2 id="instruction-text" class="text-2xl md:text-4xl font-black text-white uppercase tracking-widest text-center mb-6 drop-shadow-lg"></h2>
+        <div id="game-content" class="w-full flex flex-col items-center justify-center min-h-[200px]"></div>
+    </main>
+
+    <div class="px-2 md:px-4 w-full max-w-lg mx-auto shrink-0 z-10 flex gap-2">
+        <button id="btn-left" class="flex-1 h-24 md:h-32 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 rounded-2xl font-black text-xl md:text-3xl uppercase shadow-[0_6px_0_rgb(67,56,202)] active:shadow-none active:translate-y-1 transition-all flex flex-col items-center justify-center p-2 leading-tight"></button>
+        <button id="btn-right" class="flex-1 h-24 md:h-32 bg-pink-600 hover:bg-pink-500 active:bg-pink-700 rounded-2xl font-black text-xl md:text-3xl uppercase shadow-[0_6px_0_rgb(190,24,93)] active:shadow-none active:translate-y-1 transition-all flex flex-col items-center justify-center p-2 leading-tight"></button>
+    </div>
+
+    <div id="menu-overlay" class="absolute inset-0 bg-slate-900 flex flex-col items-center z-50 p-4 md:p-6 overflow-y-auto">
+        <h1 id="menu-title" class="text-5xl md:text-7xl font-black mb-1 text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-600 uppercase italic transform -skew-x-6 mt-8 shrink-0">PokerWare</h1>
+        <p id="menu-subtitle" class="text-lg text-emerald-300 mb-6 font-bold shrink-0">Moteur Procédural Infini</p>
+        
+        <div id="stats-box" class="hidden bg-slate-800 p-4 rounded-xl border border-slate-700 mb-6 w-full max-w-xs mx-auto text-center shrink-0">
+            <p class="text-slate-400 text-sm uppercase">Score Final</p>
+            <p id="final-score" class="text-4xl font-black text-white">0</p>
+            <p id="final-stats" class="text-emerald-400 font-bold mt-2"></p>
+        </div>
+
+        <div class="w-full max-w-md mb-6 space-y-4 shrink-0">
+            <div>
+                <p class="text-xs text-slate-400 uppercase tracking-widest font-bold mb-2">Choisir le mode</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <button data-mode="normal" class="mode-option border-2 rounded-xl p-3 font-black uppercase text-xs md:text-sm">Mixte</button>
+                    <button data-mode="expert" class="mode-option border-2 rounded-xl p-3 font-black uppercase text-xs md:text-sm">Survie (1 vie)</button>
+                    <button data-mode="custom" class="mode-option border-2 rounded-xl p-3 font-black uppercase text-xs md:text-sm">Personnalisé</button>
+                    <button data-mode="training" class="mode-option border-2 rounded-xl p-3 font-black uppercase text-xs md:text-sm">Entraînement</button>
+                </div>
+            </div>
+
+            <div id="dynamic-options" class="bg-slate-800 p-4 rounded-xl border border-slate-700 hidden">
+                
+                <div id="custom-settings" class="hidden">
+                    <label class="block text-xs text-slate-400 uppercase font-bold mb-2">Nombre de mains :</label>
+                    <select id="limit-select" class="w-full bg-slate-900 border border-slate-600 text-white p-3 rounded-lg font-bold mb-4">
+                        <option value="10">10 Mains</option>
+                        <option value="25" selected>25 Mains</option>
+                        <option value="50">50 Mains</option>
+                        <option value="100">100 Mains</option>
+                    </select>
+                    <label class="block text-xs text-slate-400 uppercase font-bold mb-2">Catégories à travailler :</label>
+                    <div id="categories-container" class="grid grid-cols-2 gap-2"></div>
+                </div>
+
+                <div id="training-settings" class="hidden">
+                    <label class="block text-xs text-slate-400 uppercase font-bold mb-2">Sélectionne le jeu :</label>
+                    <select id="game-select" class="w-full bg-slate-900 border border-slate-600 text-white p-3 rounded-lg font-bold mb-4">
+                        <!-- Populated via JS -->
+                    </select>
+                    <p class="text-xs text-emerald-400 text-center font-bold">Le jeu sélectionné se répétera à l'infini pour développer tes automatismes.</p>
+                </div>
+            </div>
+            
+            <p id="mode-help" class="text-sm text-slate-300 text-center min-h-[2.5rem]"></p>
+        </div>
+
+        <button id="btn-start" class="w-full max-w-md bg-emerald-500 text-slate-900 font-black text-3xl px-12 py-6 rounded-2xl shadow-[0_6px_0_rgb(5,150,105)] hover:translate-y-1 hover:shadow-[0_2px_0_rgb(5,150,105)] active:translate-y-2 active:shadow-none transition-all mb-8 shrink-0">▶ JOUER</button>
+    </div>
+
+    <script>
+        let synth;
+        function initAudio() { if (!synth) synth = new Tone.PolySynth(Tone.Synth).toDestination(); }
+        function playSound(type) {
+            if (!synth) return;
+            try {
+                const now = Tone.now();
+                if (type === 'win') synth.triggerAttackRelease(["C5", "E5", "G5"], "16n", now);
+                if (type === 'lose') { synth.triggerAttackRelease("C3", "8n", now); synth.triggerAttackRelease("G2", "4n", now+0.1); }
+                if (type === 'finish') synth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "2n", now);
+            } catch(e){}
+        }
+
+        const CARD_SUITS = ['spade', 'heart', 'diamond', 'club'];
+        const CARD_SYMBOLS = {'spade': '♠', 'heart': '♥', 'diamond': '♦', 'club': '♣'};
+        const CARD_RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
+        const CARD_VALUES = {'A':14, 'K':13, 'Q':12, 'J':11, 'T':10, '9':9, '8':8, '7':7, '6':6, '5':5, '4':4, '3':3, '2':2};
+        const POSITIONS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+
+        function randomItem(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+        function randomInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+        function createDeck() {
+            let deck = [];
+            for (let rank of CARD_RANKS) for (let suit of CARD_SUITS) deck.push({ rank, suit, val: CARD_VALUES[rank] });
+            return deck;
+        }
+
+        function pickRandomCards(deck, count) {
+            let cards = [];
+            for(let i=0; i<count; i++) {
+                const idx = Math.floor(Math.random() * deck.length);
+                cards.push(deck.splice(idx, 1)[0]);
+            }
+            return cards;
+        }
+
+        function cardHtml(card) {
+            return `<div class="card w-12 h-16 md:w-16 md:h-24 text-2xl md:text-3xl ${card.suit} border border-slate-200">${card.rank}${CARD_SYMBOLS[card.suit]}</div>`;
+        }
+
+        function cardGroupHtml(title, cards) {
+            return `
+                <div class="w-full bg-slate-800/50 p-2 md:p-4 rounded-2xl border border-slate-700">
+                    <p class="text-[10px] md:text-xs text-slate-400 uppercase font-bold tracking-widest text-center mb-2 md:mb-3">${title}</p>
+                    <div class="flex gap-2 md:gap-3 justify-center">${cards.map(cardHtml).join('')}</div>
+                </div>
+            `;
+        }
+
+        const proceduralGames = {
+            Maths: [
+                {
+                    name: "Cote du Pot (Pot Odds)", instruction: "CALL RENTABLE ?",
+                    setup: function() {
+                        const pot = randomInt(20, 150);
+                        const betSizings = [0.25, 0.33, 0.5, 0.66, 1, 1.5];
+                        const betMult = randomItem(betSizings);
+                        const bet = Math.round(pot * betMult);
+                        const potOdds = bet / (pot + bet + bet);
+                        
+                        const drawTypes = [
+                            { name: "Gutshot", outs: 4, eq: 0.08 },
+                            { name: "Tirage Quinte (OESD)", outs: 8, eq: 0.16 },
+                            { name: "Tirage Couleur (FD)", outs: 9, eq: 0.18 },
+                            { name: "OESD + FD", outs: 15, eq: 0.30 }
+                        ];
+                        const draw = randomItem(drawTypes);
+                        const isCallProfitable = draw.eq > potOdds;
+                        
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-blue-500 w-full text-center shadow-lg">
+                                <p class="text-slate-400 font-bold uppercase mb-2">Pot: <span class="text-white">${pot}</span> | Mise: <span class="text-red-400">${bet}</span></p>
+                                <p class="text-emerald-400 text-xl font-black">${draw.name}</p>
+                                <p class="text-slate-400 text-xs mt-1">Tu es à la Turn (1 carte à venir).</p>
+                            </div>
+                        `;
+                        const exp = `Cote du pot: ${bet}/(${pot}+${bet}+${bet}) = ${(potOdds*100).toFixed(1)}%. Ton équité estimée (${draw.outs} outs) = ${(draw.eq*100).toFixed(1)}%. ${isCallProfitable ? 'Le call est rentable (EV+).' : 'Le call est perdant (EV-).'}`;
+                        return { html, btnLeft: "FOLD", btnRight: "CALL", correctAnswer: isCallProfitable ? "btn-right" : "btn-left", explanation: exp };
+                    }
+                },
+                {
+                    name: "Calcul MDF (Défense Minimum)", instruction: "CALCUL DU MDF",
+                    setup: function() {
+                        const pot = randomInt(5, 50) * 10; 
+                        const betSizings = [0.25, 0.33, 0.5, 0.66, 0.75, 1];
+                        const betMult = randomItem(betSizings);
+                        const bet = Math.round(pot * betMult);
+                        
+                        // Formule MDF: Pot / (Pot + Bet)
+                        const mdf = pot / (pot + bet);
+                        const mdfPercent = Math.round(mdf * 100);
+
+                        // Fausse réponse
+                        let fakeMdf = mdfPercent + (Math.random() > 0.5 ? randomInt(10, 20) : -randomInt(10, 20));
+                        if (fakeMdf < 10) fakeMdf += 30;
+                        if (fakeMdf > 90) fakeMdf -= 30;
+
+                        const options = Math.random() > 0.5 ? [mdfPercent, fakeMdf] : [fakeMdf, mdfPercent];
+                        const isRightCorrect = options[1] === mdfPercent;
+
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-cyan-500 w-full text-center shadow-lg mb-4">
+                                <p class="text-slate-400 font-bold uppercase mb-2">Pot: <span class="text-white">${pot} BB</span></p>
+                                <p class="text-slate-400 font-bold uppercase">Mise de Vilain: <span class="text-rose-400">${bet} BB</span></p>
+                                <p class="text-emerald-400 text-sm mt-4 font-black">Quelle est ta Fréquence de Défense Minimum (MDF) ?</p>
+                            </div>
+                        `;
+                        
+                        const exp = `MDF = Pot / (Pot + Mise) = ${pot} / (${pot} + ${bet}) = ${mdfPercent}%. Tu dois défendre ce pourcentage de tes mains pour empêcher Vilain de bluffer profitablement avec n'importe quelles cartes.`;
+                        return { html, btnLeft: options[0]+"%", btnRight: options[1]+"%", correctAnswer: isRightCorrect ? "btn-right" : "btn-left", explanation: exp };
+                    }
+                },
+                {
+                    name: "Combos Restants", instruction: "COMBOS RESTANTS",
+                    setup: function() {
+                        const deck = createDeck();
+                        const isPocketPair = Math.random() > 0.5;
+                        let targetHandText, combosLeft;
+                        let board = pickRandomCards(deck, 3);
+                        let options = [];
+
+                        if(isPocketPair) {
+                            const rank = randomItem(CARD_RANKS);
+                            targetHandText = `Paire de ${rank} (${rank}${rank})`;
+                            const onBoard = board.filter(c => c.rank === rank).length;
+                            const leftInDeck = 4 - onBoard;
+                            combosLeft = (leftInDeck * (leftInDeck - 1)) / 2; 
+                            options = [combosLeft, combosLeft === 6 ? 3 : 6, combosLeft === 1 ? 3 : 1];
+                        } else {
+                            let rank1 = randomItem(CARD_RANKS);
+                            let rank2 = randomItem(CARD_RANKS);
+                            while(rank1 === rank2) rank2 = randomItem(CARD_RANKS);
+                            targetHandText = `${rank1}${rank2} (Tous combos)`;
+                            const r1OnBoard = board.filter(c => c.rank === rank1).length;
+                            const r2OnBoard = board.filter(c => c.rank === rank2).length;
+                            combosLeft = (4 - r1OnBoard) * (4 - r2OnBoard);
+                            options = [combosLeft, combosLeft === 16 ? 12 : 16, combosLeft === 9 ? 12 : 9];
+                        }
+
+                        options = [...new Set(options)].sort(() => Math.random() - 0.5).slice(0, 2);
+                        if(!options.includes(combosLeft)) options[0] = combosLeft;
+                        options.sort(() => Math.random() - 0.5);
+
+                        const isRightCorrect = options[1] === combosLeft;
+
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border w-full text-center mb-4">
+                                <p class="text-slate-400 text-xs font-bold uppercase mb-1">Combien de combos de :</p>
+                                <p class="text-emerald-400 text-xl font-black">${targetHandText}</p>
+                            </div>
+                            ${cardGroupHtml("Board (Flop)", board)}
+                        `;
+                        const exp = `En tenant compte des bloqueurs sur le board, il reste ${combosLeft} combos mathématiquement possibles pour cette main.`;
+                        return { html, btnLeft: options[0]+" COMBOS", btnRight: options[1]+" COMBOS", correctAnswer: isRightCorrect ? "btn-right" : "btn-left", explanation: exp };
+                    }
+                }
+            ],
+            
+            LectureExploit: [
+                {
+                    name: "Avantage de Range", instruction: "AVANTAGE DES NUTS ?",
+                    setup: function() {
+                        const isHighBoard = Math.random() > 0.5;
+                        let boardHtml = "";
+                        let isBtnAdvantage = false;
+
+                        // Création visuelle d'un board sans utiliser la logique de deck aléatoire complexe pour maîtriser le scénario
+                        if (isHighBoard) {
+                            boardHtml = `
+                                <div class="flex gap-2 justify-center mt-3">
+                                    <div class="card w-12 h-16 md:w-16 md:h-24 text-2xl md:text-3xl spade border border-slate-200">A♠</div>
+                                    <div class="card w-12 h-16 md:w-16 md:h-24 text-2xl md:text-3xl diamond border border-slate-200">K♦</div>
+                                    <div class="card w-12 h-16 md:w-16 md:h-24 text-2xl md:text-3xl heart border border-slate-200">Q♥</div>
+                                </div>`;
+                            isBtnAdvantage = true;
+                        } else {
+                            boardHtml = `
+                                <div class="flex gap-2 justify-center mt-3">
+                                    <div class="card w-12 h-16 md:w-16 md:h-24 text-2xl md:text-3xl club border border-slate-200">7♣</div>
+                                    <div class="card w-12 h-16 md:w-16 md:h-24 text-2xl md:text-3xl club border border-slate-200">6♣</div>
+                                    <div class="card w-12 h-16 md:w-16 md:h-24 text-2xl md:text-3xl spade border border-slate-200">5♠</div>
+                                </div>`;
+                            isBtnAdvantage = false;
+                        }
+
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-indigo-500 w-full text-center shadow-lg mb-4">
+                                <p class="text-white text-sm mb-2">Action Préflop: <span class="text-emerald-400 font-bold">BTN Relance</span>, BB Paye.</p>
+                                <p class="text-slate-400 text-xs font-bold uppercase">Flop :</p>
+                                ${boardHtml}
+                            </div>
+                            <p class="text-white font-bold text-center mt-2 text-sm">Sur ce Flop, qui possède l'avantage des NUTS (les meilleures mains possibles) ?</p>
+                        `;
+                        const exp = isBtnAdvantage
+                            ? "Le board A-K-Q touche le haut de la range de relance (AA, KK, QQ, AK) du BTN. La BB n'a presque jamais ces mains car elle aurait sur-relancé (3-Bet) préflop."
+                            : "Le board 7-6-5 touche massivement la range de défense de la BB (brelans, quintes 89/43, doubles paires). Le BTN a beaucoup d'overcards ratées. La BB a l'avantage ici.";
+
+                        return { html, btnLeft: "BB (DÉFENSEUR)", btnRight: "BTN (RELANCEUR)", correctAnswer: isBtnAdvantage ? "btn-right" : "btn-left", explanation: exp };
+                    }
+                },
+                {
+                    name: "Range Capée", instruction: "RANGE CAPÉE ?",
+                    setup: function() {
+                        const isCapped = Math.random() > 0.5;
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-pink-500 w-full text-center shadow-lg mb-4">
+                                <p class="text-white text-sm">Flop: <span class="font-bold text-xl ml-2">K♠ 8♦ 2♣</span></p>
+                                <div class="bg-slate-900 rounded p-3 mt-3 text-left space-y-2">
+                                    ${isCapped ?
+                                    `<p class="text-slate-300 text-sm">1. Tu C-Bet au Flop, Vilain <span class="text-amber-400 font-bold">CALL</span>.</p>
+                                     <p class="text-slate-300 text-sm">2. Turn: <span class="font-bold text-white">2♥</span>. Vilain <span class="text-emerald-400 font-bold">CHECK</span>.</p>`
+                                    :
+                                    `<p class="text-slate-300 text-sm">1. Tu C-Bet au Flop, Vilain <span class="text-rose-400 font-bold">CHECK-RAISE</span>.</p>`
+                                    }
+                                </div>
+                                <p class="text-emerald-400 text-sm mt-4 font-black">À cet instant, la range de Vilain est-elle CAPÉE (Plafonnée) ?</p>
+                            </div>
+                        `;
+                        const exp = isCapped
+                            ? "OUI. En check-callant passivement au flop sur K-8-2, Vilain a rarement brelan ou double paire (il aurait souvent protégé/relancé). Sa meilleure main est une top paire moyenne (KJ/KT). Il ne peut pas avoir les Nuts absolues."
+                            : "NON. En check-raisant, Vilain polarise sa range. Elle contient ses meilleures mains (Brelans de 8 ou 2, K8) ainsi que des bluffs. Sa range n'est absolument pas plafonnée.";
+
+                        return { html, btnLeft: "OUI (CAPÉE)", btnRight: "NON (NON-CAPÉE)", correctAnswer: isCapped ? "btn-left" : "btn-right", explanation: exp };
+                    }
+                },
+                {
+                    name: "Sizing Tells", instruction: "LECTURE DE SIZING",
+                    setup: function() {
+                        const isRecreatifSmall = Math.random() > 0.5;
+                        const pot = randomInt(40, 120);
+                        const smallBet = Math.max(1, Math.round(pot * 0.1)); // 10%
+                        const bigBet = Math.round(pot * 1.5); // 150%
+
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-teal-500 w-full text-center shadow-lg mb-4">
+                                <p class="text-slate-400 text-sm font-bold uppercase mb-2">Pot: <span class="text-white">${pot} BB</span></p>
+                                <p class="text-white text-sm">Profil de Vilain: <span class="text-amber-400 font-bold">Joueur Récréatif</span></p>
+                                <div class="bg-slate-900 rounded p-4 mt-3">
+                                    ${isRecreatifSmall ?
+                                    `<p class="text-emerald-400 text-xl font-black">Il mise ${smallBet} BB</p><p class="text-xs text-slate-500">(soit ~10% du pot)</p>` :
+                                    `<p class="text-rose-400 text-xl font-black">Il mise ${bigBet} BB</p><p class="text-xs text-slate-500">(Overbet massif)</p>`
+                                    }
+                                </div>
+                            </div>
+                            <p class="text-white font-bold text-center text-sm">Que trahit généralement ce sizing chez ce profil ?</p>
+                        `;
+                        const exp = isRecreatifSmall
+                            ? "Chez un récréatif, un tout petit sizing (10-20%) est un 'blocking bet'. Il a souvent une main moyenne ou un tirage et veut voir la carte suivante sans payer cher. Ce n'est quasiment jamais un monstre."
+                            : "Un overbet gigantesque chez un profil récréatif polarise la main à l'extrême. Par peur d'un bad beat ou par envie de prendre tout ton tapis, c'est très souvent les NUTS (ou un tilt total, mais pas une main moyenne).";
+
+                        return { html, btnLeft: "FAIBLESSE / TIRAGE", btnRight: "FORCE / NUTS", correctAnswer: isRecreatifSmall ? "btn-left" : "btn-right", explanation: exp };
+                    }
+                }
+            ],
+
+            GTO: [
+                {
+                    name: "Push ou Fold ?", instruction: "PUSH OU FOLD ?",
+                    setup: function() {
+                        const deck = createDeck();
+                        const pos = randomItem(POSITIONS);
+                        const bb = randomInt(5, 15);
+                        let hand = pickRandomCards(deck, 2);
+                        
+                        const val1 = Math.max(hand[0].val, hand[1].val);
+                        const val2 = Math.min(hand[0].val, hand[1].val);
+                        const isSuited = hand[0].suit === hand[1].suit;
+                        const isPair = val1 === val2;
+
+                        let pushScore = val1 * 2 + val2;
+                        if (isPair) pushScore += 20;
+                        if (isSuited) pushScore += 5;
+                        
+                        let posReq = {'UTG': 40, 'HJ': 35, 'CO': 30, 'BTN': 22, 'SB': 15, 'BB': 99}[pos];
+                        let stackAdj = (10 - bb) * 1.5;
+                        
+                        const isPush = pushScore >= (posReq - stackAdj);
+
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-rose-500 w-full text-center shadow-lg mb-4">
+                                <p class="text-slate-400 text-sm font-bold uppercase">Stack: <span class="text-white text-2xl">${bb} BB</span></p>
+                                <p class="text-emerald-400 font-bold mt-1">Position: ${pos}</p>
+                            </div>
+                            ${cardGroupHtml("Ta main", hand)}
+                        `;
+                        const exp = isPush 
+                            ? `Avec ${bb}BB depuis ${pos}, cette main a une équité et une fold equity suffisantes pour un PUSH GTO.` 
+                            : `Trop faible. Depuis ${pos} avec ${bb}BB, shover cette main est EV- à long terme.`;
+                        return { html, btnLeft: "FOLD", btnRight: "PUSH", correctAnswer: isPush ? "btn-right" : "btn-left", explanation: exp };
+                    }
+                }
+            ],
+            PKO: [
+                {
+                    name: "Facteur Bounty (PKO)", instruction: "PKO: APPEL RENTABLE ?",
+                    setup: function() {
+                        const bb = randomInt(10, 30);
+                        const bountyValInBB = randomInt(2, 15); 
+                        const potOddsVanilla = bb / (bb + bb + 2); 
+                        const potOddsBounty = bb / (bb + bb + 2 + bountyValInBB);
+                        
+                        const isBountyHuge = bountyValInBB >= 8;
+
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border-2 border-purple-500 w-full text-center shadow-lg mb-4">
+                                <p class="text-white text-sm">Le Bouton fait tapis pour <span class="text-rose-400 font-bold">${bb} BB</span>.</p>
+                                <p class="text-white text-sm mt-2">Sa prime vaut <span class="text-emerald-400 font-black">${bountyValInBB} BB</span> en jetons.</p>
+                                <p class="text-slate-400 text-xs mt-2">Tu es en Big Blind et tu le couvres.</p>
+                            </div>
+                        `;
+                        const exp = isBountyHuge 
+                            ? `La prime représente ${bountyValInBB}BB de Dead Money pure ! Tes cotes passent de ${(potOddsVanilla*100).toFixed(0)}% à ${(potOddsBounty*100).toFixed(0)}%. Tu DOIS over-call mathématiquement.`
+                            : `La prime est petite (${bountyValInBB}BB). L'impact mathématique existe mais ne justifie pas de payer avec des poubelles absolues. Il faut un Call standard.`;
+                        
+                        return { html, btnLeft: "CALL STANDARD", btnRight: "CALL LARGE", correctAnswer: isBountyHuge ? "btn-right" : "btn-left", explanation: exp };
+                    }
+                }
+            ],
+            ICM: [
+                {
+                    name: "Bubble Factor (ICM)", instruction: "ICM : BUBBLE FACTOR",
+                    setup: function() {
+                        const isCL = Math.random() > 0.5;
+                        const html = `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-amber-500 w-full text-center shadow-lg">
+                                <p class="text-amber-400 text-lg font-black uppercase mb-2">BULLE DU TOURNOI</p>
+                                <p class="text-white text-sm">Un joueur fait tapis devant toi.</p>
+                                <p class="text-white mt-2 font-bold">${isCL ? "Tu es l'énorme CHIPLEADER de la table." : "Tu as un stack MOYEN, et 3 autres joueurs ont 2 BB."}</p>
+                            </div>
+                        `;
+                        const exp = isCL 
+                            ? "En tant que Chipleader, ton Bubble Factor est bas. Ton but est de mettre la pression et d'éliminer des joueurs. Tu peux payer/relancer agressif."
+                            : "Avec des joueurs à 2BB, ton but principal est la survie pour rentrer dans l'argent. Ton Bubble Factor est extrême (OVER-FOLD obligatoire).";
+                        return { html, btnLeft: "OVER-FOLD", btnRight: "AGRESSIF", correctAnswer: isCL ? "btn-right" : "btn-left", explanation: exp };
+                    }
+                }
+            ]
+        };
+
+        const CATEGORIES = Object.keys(proceduralGames);
+        
+        const GAME_MODES = {
+            normal: { label: "MODE MIXTE", help: "Mélange aléatoire infini.", lives: 3, maxTime: 4500 },
+            expert: { label: "SURVIE", help: "1 erreur et c'est fini. Stress max.", lives: 1, maxTime: 2500 },
+            custom: { label: "PERSONNALISÉ", help: "Choisis un mix de catégories pour X mains.", lives: Infinity, maxTime: 5000 },
+            training: { label: "ENTRAÎNEMENT", help: "Pratique un seul exercice en boucle pour l'assimiler.", lives: Infinity, maxTime: 6000 }
+        };
+
+        let score = 0, questionsPlayed = 0, lives = 3, isPlaying = false;
+        let currentTimer = 0, maxTime = 4000, timerInterval, currentGame = null, currentPool = [];
+        let selectedModeKey = "normal", customLimit = 25;
+        let selectedCategories = new Set(CATEGORIES);
+
+        const timerBar = document.getElementById('timer-bar');
+        const flashOverlay = document.getElementById('flash-overlay');
+        const dynamicOptionsDiv = document.getElementById('dynamic-options');
+        const customSettingsDiv = document.getElementById('custom-settings');
+        const trainingSettingsDiv = document.getElementById('training-settings');
+        const catContainer = document.getElementById('categories-container');
+        const gameSelect = document.getElementById('game-select');
+
+        function initDynamicUI() {
+            // Init Categories UI
+            catContainer.innerHTML = '';
+            CATEGORIES.forEach(cat => {
+                const btn = document.createElement('button');
+                btn.className = `cat-toggle w-full p-2 rounded-lg font-bold text-xs uppercase border-2 transition-all ${selectedCategories.has(cat) ? 'bg-emerald-500 border-emerald-400 text-slate-900' : 'bg-slate-800 border-slate-600 text-slate-400'}`;
+                btn.textContent = cat;
+                btn.addEventListener('click', () => {
+                    if (selectedCategories.has(cat)) { if(selectedCategories.size > 1) selectedCategories.delete(cat); } 
+                    else { selectedCategories.add(cat); }
+                    initDynamicUI();
+                });
+                catContainer.appendChild(btn);
+            });
+
+            // Init Training Dropdown
+            gameSelect.innerHTML = '';
+            CATEGORIES.forEach(cat => {
+                const optgroup = document.createElement('optgroup');
+                optgroup.label = `--- ${cat.toUpperCase()} ---`;
+                proceduralGames[cat].forEach(game => {
+                    const option = document.createElement('option');
+                    option.value = game.name;
+                    option.textContent = game.name;
+                    optgroup.appendChild(option);
+                });
+                gameSelect.appendChild(optgroup);
+            });
+        }
+
+        function updateMenuUI() {
+            document.querySelectorAll('.mode-option').forEach(btn => {
+                if (btn.dataset.mode === selectedModeKey) {
+                    btn.classList.add('bg-emerald-500', 'text-slate-900', 'border-emerald-400');
+                    btn.classList.remove('bg-transparent', 'text-slate-300', 'border-slate-600');
+                } else {
+                    btn.classList.remove('bg-emerald-500', 'text-slate-900', 'border-emerald-400');
+                    btn.classList.add('bg-transparent', 'text-slate-300', 'border-slate-600');
+                }
+            });
+            document.getElementById('mode-help').textContent = GAME_MODES[selectedModeKey].help;
+            
+            if (selectedModeKey === 'custom') {
+                dynamicOptionsDiv.classList.remove('hidden');
+                customSettingsDiv.classList.remove('hidden');
+                trainingSettingsDiv.classList.add('hidden');
+            } else if (selectedModeKey === 'training') {
+                dynamicOptionsDiv.classList.remove('hidden');
+                customSettingsDiv.classList.add('hidden');
+                trainingSettingsDiv.classList.remove('hidden');
+            } else { 
+                dynamicOptionsDiv.classList.add('hidden'); 
+            }
+        }
+
+        document.querySelectorAll('.mode-option').forEach(btn => btn.addEventListener('click', (e) => {
+            selectedModeKey = e.target.dataset.mode;
+            updateMenuUI();
+        }));
+
+        document.getElementById('limit-select').addEventListener('change', (e) => customLimit = parseInt(e.target.value));
+
+        function buildGamePool() {
+            currentPool = [];
+            if (selectedModeKey === 'training') {
+                const targetGameName = gameSelect.value;
+                for (let cat of CATEGORIES) {
+                    const found = proceduralGames[cat].find(g => g.name === targetGameName);
+                    if (found) { currentPool.push(found); break; }
+                }
+            } else {
+                let catsToUse = selectedModeKey === 'custom' ? Array.from(selectedCategories) : CATEGORIES;
+                catsToUse.forEach(cat => { currentPool = currentPool.concat(proceduralGames[cat]); });
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('score-display').textContent = score;
+            
+            if (selectedModeKey === 'custom') {
+                document.getElementById('mode-display').textContent = `${questionsPlayed} / ${customLimit} MAINS`;
+            } else if (selectedModeKey === 'training') {
+                document.getElementById('mode-display').textContent = `Mains: ${questionsPlayed}`;
+            } else {
+                document.getElementById('mode-display').textContent = GAME_MODES[selectedModeKey].label;
+            }
+            
+            if (GAME_MODES[selectedModeKey].lives === Infinity) {
+                document.getElementById('lives-display').innerHTML = '<span class="text-sm font-bold text-slate-400 tracking-widest mt-1 block">INFINI</span>';
+            } else {
+                let livesHtml = "";
+                for(let i=0; i < (selectedModeKey === 'expert' ? 1 : 3); i++) livesHtml += i < lives ? "❤️" : "🖤";
+                document.getElementById('lives-display').innerHTML = livesHtml;
+            }
+        }
+
+        function flashScreen(type) {
+            flashOverlay.className = `absolute inset-0 z-0 pointer-events-none flash-${type === 'win' ? 'green' : 'red'}`;
+            setTimeout(() => flashOverlay.className = "absolute inset-0 z-0 pointer-events-none", 300);
+        }
+
+        function showErrorExplanation() {
+            const correctAns = currentGame.correctAnswer === "btn-left" ? currentGame.btnLeft : currentGame.btnRight;
+            const isGameOver = lives <= 0 || (selectedModeKey === 'custom' && questionsPlayed >= customLimit);
+            const nextLabel = isGameOver ? "VOIR LE SCORE" : "CONTINUER";
+            
+            document.getElementById('game-content').innerHTML = `
+                <div class="w-full bg-slate-800 border-2 border-red-500 rounded-2xl p-4 md:p-6 text-center shadow-lg">
+                    <p class="text-xs text-slate-400 uppercase font-bold tracking-widest mb-2">Explication</p>
+                    <p class="text-2xl md:text-3xl font-black text-emerald-400 mb-3">${correctAns}</p>
+                    <p class="text-sm md:text-base text-slate-200 leading-relaxed mb-6">${currentGame.explanation}</p>
+                    <button id="btn-next-error" class="w-full bg-emerald-500 text-slate-900 font-black text-lg md:text-xl px-4 py-4 rounded-xl shadow-[0_5px_0_rgb(5,150,105)]">${nextLabel}</button>
+                </div>
+            `;
+            document.getElementById('btn-left').innerHTML = ""; document.getElementById('btn-right').innerHTML = "";
+            document.getElementById('btn-next-error').addEventListener('click', () => {
+                if (isGameOver) endGame(lives > 0);
+                else nextMiniGame();
+            });
+        }
+
+        function showResultAndNext(isWin) {
+            isPlaying = false; clearInterval(timerInterval); questionsPlayed++;
+            
+            if (isWin) {
+                const pts = Math.round(10 + Math.max(0, currentTimer / maxTime) * 90);
+                score += pts;
+                playSound('win'); flashScreen('win');
+                document.getElementById('instruction-text').innerHTML = `<span class="text-emerald-400">BIEN ! +${pts} PTS</span>`;
+            } else {
+                if (GAME_MODES[selectedModeKey].lives !== Infinity) lives--;
+                playSound('lose'); flashScreen('lose');
+                document.body.classList.add('shake'); setTimeout(() => document.body.classList.remove('shake'), 300);
+                document.getElementById('instruction-text').innerHTML = `<span class="text-rose-500">ERREUR !</span>`;
+            }
+            updateUI();
+            
+            // Toujours montrer l'explication en mode entraînement si c'est une erreur, ou en jeu normal.
+            if (!isWin || selectedModeKey === 'training') {
+                if(!isWin) return showErrorExplanation();
+                // En mode entrainement, même en cas de victoire, on peut passer direct ou montrer une notif
+            }
+            
+            if (selectedModeKey === 'custom' && questionsPlayed >= customLimit) return setTimeout(() => endGame(true), 800);
+            setTimeout(nextMiniGame, 800);
+        }
+
+        function handleInput(btnId) {
+            if (!isPlaying || !currentGame) return;
+            showResultAndNext(btnId === currentGame.correctAnswer);
+        }
+
+        function nextMiniGame() {
+            const gameDef = randomItem(currentPool);
+            currentGame = gameDef.setup();
+
+            document.getElementById('instruction-text').textContent = gameDef.instruction;
+            document.getElementById('instruction-text').className = "text-xl md:text-3xl font-black text-white uppercase tracking-widest text-center mb-6 drop-shadow-lg";
+            document.getElementById('game-content').innerHTML = currentGame.html;
+            document.getElementById('btn-left').innerHTML = `<span>${currentGame.btnLeft}</span>`;
+            document.getElementById('btn-right').innerHTML = `<span>${currentGame.btnRight}</span>`;
+
+            isPlaying = true; clearInterval(timerInterval);
+            let timeToGive = maxTime;
+            if (selectedModeKey === 'normal' || selectedModeKey === 'expert') {
+                timeToGive = Math.max(1200, maxTime - (Math.floor(questionsPlayed / 5) * 300));
+            }
+            
+            currentTimer = timeToGive;
+            timerBar.className = "h-full bg-emerald-500 w-full shadow-[0_0_10px_rgba(16,185,129,0.8)]";
+            let lastTime = performance.now();
+            
+            timerInterval = setInterval(() => {
+                let now = performance.now();
+                currentTimer -= (now - lastTime);
+                lastTime = now;
+                if (currentTimer <= 0) { currentTimer = 0; showResultAndNext(false); } 
+                else {
+                    const pct = (currentTimer / timeToGive) * 100;
+                    timerBar.style.width = pct + "%";
+                    if (pct < 30) timerBar.className = "h-full bg-rose-500 w-full shadow-[0_0_10px_rgba(225,29,72,0.8)] transition-none";
+                    else if (pct < 60) timerBar.className = "h-full bg-amber-400 w-full shadow-[0_0_10px_rgba(251,191,36,0.8)] transition-none";
+                }
+            }, 16);
+        }
+
+        function startGame() {
+            Tone.start(); initAudio(); buildGamePool();
+            document.getElementById('menu-overlay').classList.add('hidden');
+            score = 0; questionsPlayed = 0; lives = GAME_MODES[selectedModeKey].lives; maxTime = GAME_MODES[selectedModeKey].maxTime;
+            updateUI(); nextMiniGame();
+        }
+
+        function endGame(completed = false) {
+            playSound(completed ? 'finish' : 'lose');
+            document.getElementById('menu-overlay').classList.remove('hidden');
+            document.getElementById('menu-title').innerHTML = completed ? `<span class="text-emerald-400">FINI !</span>` : `<span class="text-rose-500">GAME OVER</span>`;
+            document.getElementById('stats-box').classList.remove('hidden');
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-stats').textContent = selectedModeKey === 'custom' || selectedModeKey === 'training' 
+                ? `${questionsPlayed} situations étudiées.` : `${questionsPlayed} mains survécues.`;
+            document.getElementById('btn-start').textContent = "REJOUER";
+        }
+
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        ['btn-left', 'btn-right'].forEach(id => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('mousedown', (e) => { e.preventDefault(); handleInput(id); });
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(id); }, {passive: false});
+        });
+        document.addEventListener('keydown', (e) => {
+            if (!isPlaying) return;
+            if (e.key === 'ArrowLeft') handleInput('btn-left');
+            if (e.key === 'ArrowRight') handleInput('btn-right');
+        });
+
+        initDynamicUI();
+        updateMenuUI();
+    </script>
+</body>
+</html>
